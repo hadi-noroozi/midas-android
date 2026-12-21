@@ -1,0 +1,1 @@
+import React from 'react';export default function StatCard({title,value,sub,icon:Icon,tone='cyan'}){return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={21}/></div><div className="stat-content"><span>{title}</span><strong>{value}</strong><small>{sub}</small></div></div>}

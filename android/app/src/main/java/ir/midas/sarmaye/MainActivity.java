@@ -1,0 +1,303 @@
+package ir.midas.sarmaye;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import com.pos.sdk.printer.POIPrinterManager;
+import com.pos.sdk.printer.models.BitmapPrintLine;
+import com.pos.sdk.printer.models.PrintLine;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Midas Sarmaye WebView host + KOZEN P3 receipt printer.
+ * Receipt HTML is rendered in a second, off-screen WebView and rasterized to
+ * 384-dot-wide bitmap strips. The strips are sent to the documented KOZEN
+ * BitmapPrintLine API.
+ */
+public class MainActivity extends Activity {
+    // Standard 58mm / 203dpi thermal head width used by the P3 receipt layout.
+    // If the device's printer profile reports another dot width, change this constant.
+    private static final int PRINTER_WIDTH_DOTS = 384;
+    private static final int BITMAP_STRIP_HEIGHT = 1000;
+
+    private FrameLayout root;
+    private WebView appWebView;
+    private WebView receiptWebView;
+    private POIPrinterManager printerManager;
+    private boolean printing = false;
+    private String activeRequestId;
+    private final List<Bitmap> queuedBitmaps = new ArrayList<>();
+
+    @Override
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(0xFF101820);
+
+        root = new FrameLayout(this);
+        appWebView = new WebView(this);
+        appWebView.setBackgroundColor(0xFF101820);
+        appWebView.getSettings().setJavaScriptEnabled(true);
+        appWebView.getSettings().setDomStorageEnabled(true);
+        appWebView.getSettings().setAllowFileAccess(true);
+        appWebView.getSettings().setAllowContentAccess(true);
+        appWebView.setWebChromeClient(new WebChromeClient());
+        appWebView.setWebViewClient(new WebViewClient());
+        appWebView.addJavascriptInterface(new PrinterBridge(), "AndroidPrinter");
+        root.addView(appWebView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        appWebView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private class PrinterBridge {
+        @JavascriptInterface
+        public void printReceipt(String payload, String requestId) {
+            runOnUiThread(() -> startReceiptRender(payload, requestId));
+        }
+    }
+
+    private class ReceiptRenderBridge {
+        @JavascriptInterface
+        public void onRendered(int cssWidth, int cssHeight) {
+            runOnUiThread(() -> captureReceiptAndPrint(cssWidth, cssHeight));
+        }
+    }
+
+    private void startReceiptRender(String payload, String requestId) {
+        if (printing) {
+            notifyJs(requestId, false, "یک عملیات چاپ دیگر در حال اجراست.");
+            return;
+        }
+        printing = true;
+        activeRequestId = requestId;
+
+        try {
+            JSONObject data = new JSONObject(payload);
+            String html = data.optString("html", "");
+            if (html.trim().isEmpty()) {
+                throw new IllegalArgumentException("محتوای HTML رسید خالی است.");
+            }
+
+            // Force a predictable paper viewport while keeping the original HTML/CSS.
+            String renderCss = "<style>"
+                    + "html,body{width:384px!important;min-width:384px!important;max-width:384px!important;"
+                    + "margin:0!important;padding:0!important;background:#fff!important;color:#000!important;}"
+                    + "body{overflow:visible!important;}#receipt{width:100%!important;max-width:100%!important;}"
+                    + "</style>";
+            if (html.contains("</head>")) {
+                html = html.replace("</head>", renderCss + "</head>");
+            } else {
+                html = renderCss + html;
+            }
+
+            String readyScript = "<script>(function(){"
+                    + "var done=false;function finish(){if(done)return;done=true;"
+                    + "var e=document.documentElement,b=document.body;"
+                    + "var w=Math.max(e.scrollWidth,e.clientWidth,b?b.scrollWidth:0);"
+                    + "var h=Math.max(e.scrollHeight,e.clientHeight,b?b.scrollHeight:0);"
+                    + "NativeReceiptRenderer.onRendered(w,h);}"
+                    + "var imgs=Array.prototype.slice.call(document.images||[]);"
+                    + "var waits=imgs.map(function(i){return i.complete?Promise.resolve():new Promise(function(r){"
+                    + "i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});});});"
+                    + "if(document.fonts&&document.fonts.ready)waits.push(document.fonts.ready);"
+                    + "Promise.all(waits).then(function(){setTimeout(finish,150);},function(){setTimeout(finish,150);});"
+                    + "setTimeout(finish,3500);})();</script>";
+            if (html.contains("</body>")) {
+                html = html.replace("</body>", readyScript + "</body>");
+            } else {
+                html += readyScript;
+            }
+
+            createReceiptWebView();
+            receiptWebView.loadDataWithBaseURL(
+                    "file:///android_asset/", html, "text/html", "UTF-8", null);
+        } catch (Throwable error) {
+            finishWithError(requestId, "خطا در آماده‌سازی رسید: " + error.getMessage());
+        }
+    }
+
+    private void createReceiptWebView() {
+        destroyReceiptWebView();
+        receiptWebView = new WebView(this);
+        receiptWebView.setBackgroundColor(Color.WHITE);
+        receiptWebView.getSettings().setJavaScriptEnabled(true);
+        receiptWebView.getSettings().setDomStorageEnabled(true);
+        receiptWebView.getSettings().setAllowFileAccess(true);
+        receiptWebView.getSettings().setAllowContentAccess(true);
+        receiptWebView.getSettings().setUseWideViewPort(false);
+        receiptWebView.getSettings().setLoadWithOverviewMode(false);
+        receiptWebView.getSettings().setTextZoom(100);
+        receiptWebView.setInitialScale(100);
+        receiptWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        receiptWebView.addJavascriptInterface(new ReceiptRenderBridge(), "NativeReceiptRenderer");
+        receiptWebView.setWebChromeClient(new WebChromeClient());
+        receiptWebView.setWebViewClient(new WebViewClient());
+
+        float density = getResources().getDisplayMetrics().density;
+        int renderWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(renderWidthPx, 1, Gravity.TOP | Gravity.LEFT);
+        receiptWebView.setAlpha(1f);
+        receiptWebView.setTranslationX(-10000f);
+        root.addView(receiptWebView, params);
+    }
+
+    private void captureReceiptAndPrint(int cssWidth, int cssHeight) {
+        if (!printing || receiptWebView == null) return;
+        try {
+            if (cssWidth <= 0 || cssHeight <= 0) {
+                throw new IllegalStateException("ابعاد رسید قابل تشخیص نیست.");
+            }
+
+            float density = getResources().getDisplayMetrics().density;
+            int viewWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);
+            int viewHeightPx = Math.max(1, (int) Math.ceil(cssHeight * density));
+            ViewGroup.LayoutParams params = receiptWebView.getLayoutParams();
+            params.width = viewWidthPx;
+            params.height = viewHeightPx;
+            receiptWebView.setLayoutParams(params);
+            receiptWebView.measure(
+                    View.MeasureSpec.makeMeasureSpec(viewWidthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(viewHeightPx, View.MeasureSpec.EXACTLY));
+            receiptWebView.layout(0, 0, viewWidthPx, viewHeightPx);
+
+            printerManager = new POIPrinterManager(getApplicationContext());
+            printerManager.open();
+            int printerState = printerManager.getPrinterState();
+            if (printerState == 4) {
+                throw new IllegalStateException("پرینتر آماده نیست (state=4). کاغذ و وضعیت دستگاه را بررسی کنید.");
+            }
+
+            queuedBitmaps.clear();
+            int targetHeight = Math.max(1, (int) Math.ceil(cssHeight * (PRINTER_WIDTH_DOTS / (double) cssWidth)));
+            int stripCount = (int) Math.ceil(targetHeight / (double) BITMAP_STRIP_HEIGHT);
+            float scale = PRINTER_WIDTH_DOTS / (float) viewWidthPx;
+
+            for (int index = 0; index < stripCount; index++) {
+                int stripTop = index * BITMAP_STRIP_HEIGHT;
+                int stripHeight = Math.min(BITMAP_STRIP_HEIGHT, targetHeight - stripTop);
+                Bitmap bitmap = Bitmap.createBitmap(PRINTER_WIDTH_DOTS, stripHeight, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bitmap);
+                canvas.drawColor(Color.WHITE);
+                canvas.save();
+                canvas.scale(scale, scale);
+                canvas.translate(0, -stripTop / scale);
+                receiptWebView.draw(canvas);
+                canvas.restore();
+                queuedBitmaps.add(bitmap);
+                printerManager.addPrintLine(new BitmapPrintLine(bitmap, PrintLine.CENTER));
+            }
+            printerManager.addBlankView(4);
+
+            printerManager.beginPrint(new POIPrinterManager.IPrinterListener() {
+                @Override
+                public void onStart() {
+                    // The React-side lock remains held until onFinish/onError.
+                }
+
+                @Override
+                public void onFinish() {
+                    runOnUiThread(() -> finishPrint(true, "چاپ رسید پایان یافت."));
+                }
+
+                @Override
+                public void onError(int code, String message) {
+                    runOnUiThread(() -> finishPrint(false, "خطای چاپگر: " + code + " - " + message));
+                }
+            });
+        } catch (Throwable error) {
+            finishWithError(activeRequestId, error.getMessage() == null ? error.toString() : error.getMessage());
+        }
+    }
+
+    private void finishPrint(boolean success, String message) {
+        String requestId = activeRequestId;
+        closePrinter();
+        recycleQueuedBitmaps();
+        destroyReceiptWebView();
+        printing = false;
+        activeRequestId = null;
+        notifyJs(requestId, success, message);
+    }
+
+    private void finishWithError(String requestId, String message) {
+        closePrinter();
+        recycleQueuedBitmaps();
+        destroyReceiptWebView();
+        printing = false;
+        activeRequestId = null;
+        notifyJs(requestId, false, message == null ? "خطای نامشخص در چاپ رسید." : message);
+    }
+
+    private void notifyJs(String requestId, boolean success, String message) {
+        if (appWebView == null || requestId == null) return;
+        try {
+            String js = "window.onNativePrintResult && window.onNativePrintResult("
+                    + JSONObject.quote(requestId) + ","
+                    + (success ? "true" : "false") + ","
+                    + JSONObject.quote(message) + ");";
+            appWebView.post(() -> appWebView.evaluateJavascript(js, null));
+        } catch (Throwable ignored) {}
+    }
+
+    private void closePrinter() {
+        if (printerManager != null) {
+            try { printerManager.cleanCache(); } catch (Throwable ignored) {}
+            try { printerManager.close(); } catch (Throwable ignored) {}
+            printerManager = null;
+        }
+    }
+
+    private void recycleQueuedBitmaps() {
+        for (Bitmap bitmap : queuedBitmaps) {
+            try { if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle(); } catch (Throwable ignored) {}
+        }
+        queuedBitmaps.clear();
+    }
+
+    private void destroyReceiptWebView() {
+        if (receiptWebView != null) {
+            try {
+                receiptWebView.removeJavascriptInterface("NativeReceiptRenderer");
+                root.removeView(receiptWebView);
+                receiptWebView.stopLoading();
+                receiptWebView.destroy();
+            } catch (Throwable ignored) {}
+            receiptWebView = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (appWebView != null && appWebView.canGoBack()) appWebView.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closePrinter();
+        recycleQueuedBitmaps();
+        destroyReceiptWebView();
+        if (appWebView != null) {
+            appWebView.removeJavascriptInterface("AndroidPrinter");
+            appWebView.destroy();
+            appWebView = null;
+        }
+        super.onDestroy();
+    }
+}

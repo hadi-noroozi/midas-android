@@ -1,0 +1,55 @@
+name: Build Midas P3 Kozen APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "master", "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build React app
+        run: |
+          npm ci
+          npm run build
+          mkdir -p android/app/src/main/assets
+          cp -a dist/. android/app/src/main/assets/
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.6'
+
+      - name: Download KOZEN P3 printer SDK
+        run: |
+          mkdir -p android/app/libs
+          curl -L --fail -o android/app/libs/com.pos.sdk_release.jar https://raw.githubusercontent.com/GarveyXiong/QuickStartKS/Kozen/app/libs/com.pos.sdk_release.jar
+          test -s android/app/libs/com.pos.sdk_release.jar
+          jar tf android/app/libs/com.pos.sdk_release.jar | grep -q '^com/pos/sdk/printer/POIPrinterManager.class$'
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: midas-p3-kozen-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

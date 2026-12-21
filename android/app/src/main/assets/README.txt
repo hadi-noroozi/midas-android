@@ -1,0 +1,1 @@
+Vite build output is copied here automatically by GitHub Actions. Do not remove this directory.

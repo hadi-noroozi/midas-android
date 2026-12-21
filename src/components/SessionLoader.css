@@ -1,0 +1,201 @@
+.session-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-primary, #07151b);
+  direction: rtl;
+  overflow: hidden;
+}
+
+.loader-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 30px;
+}
+
+.jewel-scene {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* شکل متغیر پشت Jewel */
+.jewel-glow {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    #00d9e8,
+    #087e9d
+  );
+  opacity: 0.22;
+  filter: blur(1px);
+  animation: glow-morph 5s ease-in-out infinite;
+  box-shadow: 0 0 65px rgba(0, 217, 232, 0.35);
+}
+
+@keyframes glow-morph {
+  0%, 100% {
+    border-radius: 50%;
+    transform: rotate(0deg) scale(0.9);
+  }
+
+  25% {
+    border-radius: 38% 62% 65% 35% / 45% 40% 60% 55%;
+    transform: rotate(90deg) scale(1.12);
+  }
+
+  50% {
+    border-radius: 65% 35% 40% 60% / 55% 60% 40% 45%;
+    transform: rotate(180deg) scale(0.95);
+  }
+
+  75% {
+    border-radius: 45% 55% 35% 65% / 60% 35% 65% 40%;
+    transform: rotate(270deg) scale(1.08);
+  }
+}
+
+/* حلقه دور Jewel */
+.jewel-orbit {
+  position: absolute;
+  width: 137px;
+  height: 137px;
+  border: 1px solid rgba(0, 217, 232, 0.18);
+  border-radius: 50%;
+  animation: orbit-rotate 8s linear infinite;
+}
+
+.jewel-orbit::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px dashed rgba(0, 217, 232, 0.16);
+  border-radius: 50%;
+}
+
+.jewel-orbit span {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00d9e8;
+  box-shadow: 0 0 12px #00d9e8;
+  top: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+@keyframes orbit-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* خود Jewel */
+.jewel-icon {
+  position: relative;
+  z-index: 2;
+  color: #16c8dc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 5px 15px rgba(0, 217, 232, 0.3));
+  animation: jewel-float 2.8s ease-in-out infinite;
+}
+
+.jewel-rotation {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jewel-spin 7s linear infinite;
+}
+
+@keyframes jewel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jewel-float {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+
+  50% {
+    transform: translateY(-7px) scale(1.04);
+  }
+}
+
+/* متن */
+.loader-text {
+  text-align: center;
+}
+
+.loader-text h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary, #e8f4f6);
+  margin: 0 0 10px;
+  letter-spacing: -0.4px;
+}
+
+.loader-text p {
+  font-size: 12px;
+  color: var(--text-secondary, #8299a1);
+  margin: 0;
+}
+
+.loader-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 17px;
+  direction: ltr;
+}
+
+.loader-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #13c7dc;
+  animation: dot-pulse 1.2s ease-in-out infinite;
+}
+
+.loader-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.loader-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes dot-pulse {
+  0%, 60%, 100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jewel-glow,
+  .jewel-orbit,
+  .jewel-icon,
+  .jewel-rotation,
+  .loader-dots span {
+    animation: none !important;
+  }
+}
