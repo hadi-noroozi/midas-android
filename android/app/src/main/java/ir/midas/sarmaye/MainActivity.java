@@ -12,6 +12,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
 import android.widget.FrameLayout;
 
 import com.pos.sdk.printer.POIPrinterManager;
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
     private static final int PRINTER_WIDTH_DOTS = 384;
     private static final int BITMAP_STRIP_HEIGHT = 1000;
 
+    private WebViewAssetLoader assetLoader;
     private FrameLayout root;
     private WebView appWebView;
     private WebView receiptWebView;
@@ -48,6 +52,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(0xFF101820);
 
+        assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
         root = new FrameLayout(this);
         appWebView = new WebView(this);
         appWebView.setBackgroundColor(0xFF101820);
@@ -56,13 +64,23 @@ public class MainActivity extends Activity {
         appWebView.getSettings().setAllowFileAccess(true);
         appWebView.getSettings().setAllowContentAccess(true);
         appWebView.setWebChromeClient(new WebChromeClient());
-        appWebView.setWebViewClient(new WebViewClient());
+        appWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return assetLoader.shouldInterceptRequest(android.net.Uri.parse(url));
+            }
+        });
         appWebView.addJavascriptInterface(new PrinterBridge(), "AndroidPrinter");
         root.addView(appWebView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        appWebView.loadUrl("file:///android_asset/index.html");
+        appWebView.loadUrl("https://appassets.androidplatform.net/index.html");
     }
 
     private class PrinterBridge {
@@ -126,7 +144,7 @@ public class MainActivity extends Activity {
 
             createReceiptWebView();
             receiptWebView.loadDataWithBaseURL(
-                    "file:///android_asset/", html, "text/html", "UTF-8", null);
+                    "https://appassets.androidplatform.net/", html, "text/html", "UTF-8", null);
         } catch (Throwable error) {
             finishWithError(requestId, "خطا در آماده‌سازی رسید: " + error.getMessage());
         }
@@ -147,7 +165,17 @@ public class MainActivity extends Activity {
         receiptWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         receiptWebView.addJavascriptInterface(new ReceiptRenderBridge(), "NativeReceiptRenderer");
         receiptWebView.setWebChromeClient(new WebChromeClient());
-        receiptWebView.setWebViewClient(new WebViewClient());
+        receiptWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return assetLoader.shouldInterceptRequest(android.net.Uri.parse(url));
+            }
+        });
 
         float density = getResources().getDisplayMetrics().density;
         int renderWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);

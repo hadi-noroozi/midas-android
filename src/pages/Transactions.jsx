@@ -291,8 +291,8 @@ export default function Transactions({ user }) {
     const html = buildReceiptHtml(tx, user)
       .replaceAll('href="/assets/', 'href="assets/')
       .replaceAll("href='/assets/", "href='assets/")
-      .replaceAll('src="/images/', 'src="images/')
-      .replaceAll("src='/images/", "src='images/");
+      .replaceAll('src="images/', 'src="images/')
+      .replaceAll("src='images/", "src='images/");
     const payload = JSON.stringify({ html });
     window.__midasPendingPrint = { requestId, startedAt: Date.now() };
 

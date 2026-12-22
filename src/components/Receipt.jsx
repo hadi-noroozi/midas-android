@@ -8,8 +8,8 @@ export default function Receipt({ tx, user }) {
     <div id="receipt" className="receipt">
       <div className="text-center">
         <div className="mx-auto flex items-center justify-between mb-3">
-            <img src="/images/Shaparak.png" className="h-9" alt="Logo" />
-            <img src="/images/SEP.png" className="h-7" alt="Logo" />
+            <img src="images/Shaparak.png" className="h-9" alt="Logo" />
+            <img src="images/SEP.png" className="h-7" alt="Logo" />
         </div>
       </div>
       {/* <div className="receipt-merchant">{tx.merchant}</div> */}

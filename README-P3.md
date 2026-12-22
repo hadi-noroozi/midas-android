@@ -42,3 +42,8 @@ The workflow:
 ### محدودیت اعتبارسنجی فعلی
 
 در محیط فعلی دسترسی شبکه برای دریافت npm packages و فایل SDK از GitHub وجود نداشت؛ بنابراین اجرای Build محلی ممکن نشد. GitHub Actions در زمان Build فایل SDK را دریافت می‌کند. تا زمان موفقیت Workflow و تست فیزیکی روی P3، این سورس را نسخه آماده‌تست بدانید، نه نسخه تأییدشده چاپ.
+
+
+## WebView asset loading fix (December 2026)
+
+The React production bundle is built with Vite `base: '/'`. Android serves the APK assets through AndroidX `WebViewAssetLoader` at `https://appassets.androidplatform.net/`, rather than `file:///android_asset/`. This avoids the local-file origin restrictions that can prevent ES-module scripts and stylesheets from loading in Android WebView. The app entry page is `index.html`, with `/assets/...` and `/images/...` resources resolved from the APK assets root. The receipt WebView uses the same asset-loader origin so its relative logo paths resolve too.
