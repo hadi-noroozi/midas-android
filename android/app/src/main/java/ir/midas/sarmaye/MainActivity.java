@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +24,13 @@ import com.pos.sdk.printer.models.PrintLine;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,7 +71,13 @@ public class MainActivity extends Activity {
         appWebView.getSettings().setDomStorageEnabled(true);
         appWebView.getSettings().setAllowFileAccess(true);
         appWebView.getSettings().setAllowContentAccess(true);
-        appWebView.setWebChromeClient(new WebChromeClient());
+        appWebView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                Log.d("MidasWebView", message.message() + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
+                return true;
+            }
+        });
         appWebView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -76,11 +90,77 @@ public class MainActivity extends Activity {
             }
         });
         appWebView.addJavascriptInterface(new PrinterBridge(), "AndroidPrinter");
+        appWebView.addJavascriptInterface(new ApiBridge(), "AndroidApi");
         root.addView(appWebView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         appWebView.loadUrl("https://appassets.androidplatform.net/index.html");
+    }
+
+    /** Native HTTP transport for the P3 WebView. This bypasses browser CORS and
+     * returns the actual HTTP status and response body to React for diagnostics. */
+    private class ApiBridge {
+        @JavascriptInterface
+        public void requestApi(String requestId, String urlText, String method, String body, String token) {
+            new Thread(() -> {
+                HttpURLConnection connection = null;
+                int status = 0;
+                String responseBody = "";
+                String errorText = "";
+                try {
+                    URL url = new URL(urlText);
+                    String host = url.getHost() == null ? "" : url.getHost().toLowerCase();
+                    if (!"https".equalsIgnoreCase(url.getProtocol()) ||
+                            !("arz-yab.ir".equals(host) || "call3.tgju.org".equals(host))) {
+                        throw new SecurityException("آدرس API مجاز نیست: " + host);
+                    }
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod(method == null ? "GET" : method.toUpperCase());
+                    connection.setConnectTimeout(20000);
+                    connection.setReadTimeout(25000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestProperty("Accept", "application/json, text/plain, */*");
+                    if (token != null && !token.trim().isEmpty()) {
+                        connection.setRequestProperty("Authorization", "Bearer " + token.trim());
+                    }
+                    if (body != null && !body.isEmpty()) {
+                        connection.setDoOutput(true);
+                        connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                        try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
+                    }
+                    status = connection.getResponseCode();
+                    InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                    if (stream != null) {
+                        StringBuilder result = new StringBuilder();
+                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = reader.readLine()) != null) result.append(line).append('\n');
+                        }
+                        responseBody = result.toString().trim();
+                    }
+                } catch (Throwable error) {
+                    errorText = error.getClass().getSimpleName() + ": " + (error.getMessage() == null ? error.toString() : error.getMessage());
+                    Log.e("MidasApi", "Native API request failed: " + urlText, error);
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+                final int finalStatus = status;
+                final String finalBody = responseBody;
+                final String finalError = errorText;
+                runOnUiThread(() -> notifyApiJs(requestId, finalStatus, finalBody, finalError));
+            }, "MidasApiRequest").start();
+        }
+    }
+
+    private void notifyApiJs(String requestId, int status, String responseBody, String errorText) {
+        if (appWebView == null || requestId == null) return;
+        String js = "window.onNativeApiResult && window.onNativeApiResult(" +
+                JSONObject.quote(requestId) + "," + status + "," +
+                JSONObject.quote(responseBody == null ? "" : responseBody) + "," +
+                JSONObject.quote(errorText == null ? "" : errorText) + ");";
+        appWebView.post(() -> appWebView.evaluateJavascript(js, null));
     }
 
     private class PrinterBridge {
@@ -323,6 +403,7 @@ public class MainActivity extends Activity {
         destroyReceiptWebView();
         if (appWebView != null) {
             appWebView.removeJavascriptInterface("AndroidPrinter");
+            appWebView.removeJavascriptInterface("AndroidApi");
             appWebView.destroy();
             appWebView = null;
         }

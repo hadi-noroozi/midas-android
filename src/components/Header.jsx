@@ -31,7 +31,7 @@
 //           <LogOut size={18} />
 //         </button>
 //         {/* <div className="avatar">
-//             <img src="/public/images/user.svg" alt="Logo" />
+//             <img src="images/user.svg" alt="Logo" />
 //         </div> */}
 //       </div>
 //     </header>

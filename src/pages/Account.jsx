@@ -35,7 +35,7 @@ export default function Account({ user }) {
       </div>
       <div className="profile-cover">
         <div className="profile-avatar">
-          <img src="/public/images/user.svg" alt="Logo" />
+          <img src="images/user.svg" alt="Logo" />
         </div>
         <div>
           <h2>

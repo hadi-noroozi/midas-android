@@ -105,7 +105,7 @@ export default function Dashboard({ setPage, user }) {
         <div className="banner-graphic">
           <div className="banner-ring">
             <div className="banner-inner">
-              <img src="/public/images/jewel.svg" className="p-1" alt="Logo" />
+              <img src="images/jewel.svg" className="p-1" alt="Logo" />
             </div>
           </div>
         </div>

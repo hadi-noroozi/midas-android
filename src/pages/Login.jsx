@@ -8,6 +8,7 @@ export default function Login({ onLogin }) {
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [debugInfo, setDebugInfo] = useState(null);
   const requestOtp = async () => {
     const phone = toEnglishDigits(mobile).trim();
     if (!phone) {
@@ -16,12 +17,14 @@ export default function Login({ onLogin }) {
     }
     setBusy(true);
     setError("");
+    setDebugInfo(null);
     try {
       await authApi.login(phone);
       setMobile(phone);
       setStep(2);
     } catch (e) {
       setError(e.message || "ارسال کد با خطا مواجه شد");
+      setDebugInfo(e.debug || { message: e.message, status: e.status || 0 });
     } finally {
       setBusy(false);
     }
@@ -35,6 +38,7 @@ export default function Login({ onLogin }) {
     }
     setBusy(true);
     setError("");
+    setDebugInfo(null);
     try {
       const result = await authApi.verify(phone, code);
       const token =
@@ -50,6 +54,7 @@ export default function Login({ onLogin }) {
       onLogin(token);
     } catch (e) {
       setError(e.message || "تأیید کد ناموفق بود");
+      setDebugInfo(e.debug || { message: e.message, status: e.status || 0 });
     } finally {
       setBusy(false);
     }
@@ -62,7 +67,7 @@ export default function Login({ onLogin }) {
         <div className="login-orb orb2"></div>
         <div className="login-brand">
           <div className="brand-mark ">
-            <img src="/public/images/jewel.svg" alt="Logo" />
+            <img src="images/jewel.svg" alt="Logo" />
           </div>
           <span>MIDAS</span>
           <small>میداس سرمایه</small>
@@ -94,7 +99,7 @@ export default function Login({ onLogin }) {
       <div className="login-panel">
         <div className="login-mobile-brand">
           <div className="brand-mark">
-            <img src="/public/images/jewel.svg" className="w-full" alt="Logo" />
+            <img src="images/jewel.svg" className="w-full" alt="Logo" />
           </div>
 
         </div>
@@ -161,6 +166,13 @@ export default function Login({ onLogin }) {
             <div className="form-error" role="alert">
               {error}
             </div>
+          )}
+          {debugInfo && (
+            <details className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3 text-left" dir="ltr">
+              <summary className="cursor-pointer text-xs font-semibold">جزئیات فنی درخواست (برای پشتیبانی)</summary>
+              <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all text-[10px] leading-5 text-slate-300">{JSON.stringify(debugInfo, null, 2)}</pre>
+              <button type="button" className="text-btn mt-2" onClick={() => navigator.clipboard?.writeText(JSON.stringify(debugInfo, null, 2))}>کپی جزئیات</button>
+            </details>
           )}
           <div className="login-legal">
             با ورود به میداس، <a>شرایط استفاده</a> و <a>حریم خصوصی</a> را

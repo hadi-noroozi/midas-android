@@ -22,7 +22,7 @@ export default function Sidebar({ page, setPage, open, onLogout, user }) {
     <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
       <div className="brand">
         <div className="brand-mark">
-           <img src="/public/images/jewel.svg" alt="Logo" />
+           <img src="images/jewel.svg" alt="Logo" />
         </div>
         <div>
           <b>MIDAS</b>
@@ -58,7 +58,7 @@ export default function Sidebar({ page, setPage, open, onLogout, user }) {
         </button> */}
         <div className="side-profile">
           <div className="avatar">
-            <img src="/public/images/user.svg" alt="Logo" />
+            <img src="images/user.svg" alt="Logo" />
           </div>
           <div>
             <b>{user?.user?.name}</b>
