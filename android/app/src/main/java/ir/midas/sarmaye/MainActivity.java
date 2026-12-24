@@ -204,24 +204,6 @@ public class MainActivity extends Activity {
                 html = renderCss + html;
             }
 
-            String readyScript = "<script>(function(){"
-                    + "var done=false;function finish(){if(done)return;done=true;"
-                    + "var e=document.documentElement,b=document.body;"
-                    + "var w=Math.max(e.scrollWidth,e.clientWidth,b?b.scrollWidth:0);"
-                    + "var h=Math.max(e.scrollHeight,e.clientHeight,b?b.scrollHeight:0);"
-                    + "NativeReceiptRenderer.onRendered(w,h);}"
-                    + "var imgs=Array.prototype.slice.call(document.images||[]);"
-                    + "var waits=imgs.map(function(i){return i.complete?Promise.resolve():new Promise(function(r){"
-                    + "i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});});});"
-                    + "if(document.fonts&&document.fonts.ready)waits.push(document.fonts.ready);"
-                    + "Promise.all(waits).then(function(){setTimeout(finish,150);},function(){setTimeout(finish,150);});"
-                    + "setTimeout(finish,3500);})();</script>";
-            if (html.contains("</body>")) {
-                html = html.replace("</body>", readyScript + "</body>");
-            } else {
-                html += readyScript;
-            }
-
             createReceiptWebView();
             receiptWebView.loadDataWithBaseURL(
                     "https://appassets.androidplatform.net/", html, "text/html", "UTF-8", null);
@@ -255,26 +237,55 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 return assetLoader.shouldInterceptRequest(android.net.Uri.parse(url));
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // Wait for fonts, images, layout and two animation frames before measuring.
+                String waitForRender = "(function(){var done=false;function finish(){if(done)return;done=true;"
+                        + "var e=document.documentElement,b=document.body;"
+                        + "var w=Math.max(e.scrollWidth,e.clientWidth,b?b.scrollWidth:0);"
+                        + "var h=Math.max(e.scrollHeight,e.clientHeight,b?b.scrollHeight:0);"
+                        + "NativeReceiptRenderer.onRendered(w,h);}"
+                        + "var imgs=Array.prototype.slice.call(document.images||[]);"
+                        + "var waits=imgs.map(function(i){return i.complete?Promise.resolve():new Promise(function(r){"
+                        + "i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});});});"
+                        + "if(document.fonts&&document.fonts.ready)waits.push(document.fonts.ready);"
+                        + "Promise.all(waits).catch(function(){}).then(function(){requestAnimationFrame(function(){"
+                        + "requestAnimationFrame(function(){setTimeout(finish,250);});});});"
+                        + "setTimeout(finish,6000);})();";
+                view.evaluateJavascript(waitForRender, null);
+            }
         });
 
         float density = getResources().getDisplayMetrics().density;
         int renderWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(renderWidthPx, 1, Gravity.TOP | Gravity.LEFT);
-        receiptWebView.setAlpha(1f);
-        receiptWebView.setTranslationX(-10000f);
+        // Keep the WebView attached and in the visible render tree. Translating it
+        // thousands of pixels off-screen can make WebView skip/clip its rendering.
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(renderWidthPx, 2, Gravity.TOP | Gravity.LEFT);
+        receiptWebView.setAlpha(0.01f);
+        receiptWebView.setTranslationX(0f);
+        receiptWebView.setTranslationY(0f);
+        receiptWebView.setClickable(false);
         root.addView(receiptWebView, params);
     }
 
     private void captureReceiptAndPrint(int cssWidth, int cssHeight) {
         if (!printing || receiptWebView == null) return;
+        if (cssWidth <= 0 || cssHeight <= 0) {
+            finishWithError(activeRequestId, "ابعاد رسید قابل تشخیص نیست: " + cssWidth + "×" + cssHeight);
+            return;
+        }
+
         try {
-            if (cssWidth <= 0 || cssHeight <= 0) {
-                throw new IllegalStateException("ابعاد رسید قابل تشخیص نیست.");
+            final float density = getResources().getDisplayMetrics().density;
+            final int viewWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);
+            // Convert the measured CSS height into Android view pixels. Clamp to avoid OOM.
+            final int viewHeightPx = Math.max(1, (int) Math.ceil(cssHeight * density));
+            if (viewHeightPx > 24000) {
+                throw new IllegalStateException("ارتفاع رسید بیش از حد مجاز است: " + viewHeightPx + "px");
             }
 
-            float density = getResources().getDisplayMetrics().density;
-            int viewWidthPx = Math.round(PRINTER_WIDTH_DOTS * density);
-            int viewHeightPx = Math.max(1, (int) Math.ceil(cssHeight * density));
             ViewGroup.LayoutParams params = receiptWebView.getLayoutParams();
             params.width = viewWidthPx;
             params.height = viewHeightPx;
@@ -283,20 +294,33 @@ public class MainActivity extends Activity {
                     View.MeasureSpec.makeMeasureSpec(viewWidthPx, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(viewHeightPx, View.MeasureSpec.EXACTLY));
             receiptWebView.layout(0, 0, viewWidthPx, viewHeightPx);
+            receiptWebView.scrollTo(0, 0);
+            receiptWebView.invalidate();
+            receiptWebView.requestLayout();
 
-            printerManager = new POIPrinterManager(getApplicationContext());
-            printerManager.open();
-            int printerState = printerManager.getPrinterState();
-            if (printerState == 4) {
-                throw new IllegalStateException("پرینتر آماده نیست (state=4). کاغذ و وضعیت دستگاه را بررسی کنید.");
+            // WebView layout/drawing is asynchronous. Do not snapshot in the same
+            // callback that changes its height; wait until the new layout is committed.
+            receiptWebView.postDelayed(() -> drawAndQueueReceipt(cssWidth, cssHeight, viewWidthPx, viewHeightPx), 350);
+        } catch (Throwable error) {
+            finishWithError(activeRequestId, error.getMessage() == null ? error.toString() : error.getMessage());
+        }
+    }
+
+    private void drawAndQueueReceipt(int cssWidth, int cssHeight, int viewWidthPx, int viewHeightPx) {
+        if (!printing || receiptWebView == null) return;
+        try {
+            if (receiptWebView.getWidth() != viewWidthPx || receiptWebView.getHeight() != viewHeightPx) {
+                throw new IllegalStateException("WebView هنوز به اندازه نهایی نرسیده است: "
+                        + receiptWebView.getWidth() + "×" + receiptWebView.getHeight());
             }
 
-            queuedBitmaps.clear();
             int targetHeight = Math.max(1, (int) Math.ceil(cssHeight * (PRINTER_WIDTH_DOTS / (double) cssWidth)));
-            int stripCount = (int) Math.ceil(targetHeight / (double) BITMAP_STRIP_HEIGHT);
+            if (targetHeight > 24000) throw new IllegalStateException("طول رسید بیش از ظرفیت امن چاپ است.");
             float scale = PRINTER_WIDTH_DOTS / (float) viewWidthPx;
+            queuedBitmaps.clear();
+            int darkPixelCount = 0;
 
-            for (int index = 0; index < stripCount; index++) {
+            for (int index = 0; index < (int) Math.ceil(targetHeight / (double) BITMAP_STRIP_HEIGHT); index++) {
                 int stripTop = index * BITMAP_STRIP_HEIGHT;
                 int stripHeight = Math.min(BITMAP_STRIP_HEIGHT, targetHeight - stripTop);
                 Bitmap bitmap = Bitmap.createBitmap(PRINTER_WIDTH_DOTS, stripHeight, Bitmap.Config.ARGB_8888);
@@ -308,23 +332,40 @@ public class MainActivity extends Activity {
                 receiptWebView.draw(canvas);
                 canvas.restore();
                 queuedBitmaps.add(bitmap);
+
+                // Sample pixels to reject a blank/failed WebView snapshot before printing.
+                int stepX = Math.max(1, PRINTER_WIDTH_DOTS / 48);
+                int stepY = Math.max(1, stripHeight / 80);
+                for (int y = 0; y < stripHeight; y += stepY) {
+                    for (int x = 0; x < PRINTER_WIDTH_DOTS; x += stepX) {
+                        if (Color.red(bitmap.getPixel(x, y)) < 210
+                                || Color.green(bitmap.getPixel(x, y)) < 210
+                                || Color.blue(bitmap.getPixel(x, y)) < 210) darkPixelCount++;
+                    }
+                }
+            }
+
+            if (darkPixelCount < 8) {
+                throw new IllegalStateException("تصویر رسید تقریباً سفید است؛ برای جلوگیری از چاپ برگه خالی، چاپ لغو شد. اندازه HTML: "
+                        + cssWidth + "×" + cssHeight + "، اندازه WebView: " + viewWidthPx + "×" + viewHeightPx);
+            }
+
+            printerManager = new POIPrinterManager(getApplicationContext());
+            printerManager.open();
+            int printerState = printerManager.getPrinterState();
+            if (printerState == 4) {
+                throw new IllegalStateException("پرینتر آماده نیست (state=4). کاغذ و وضعیت دستگاه را بررسی کنید.");
+            }
+            for (Bitmap bitmap : queuedBitmaps) {
                 printerManager.addPrintLine(new BitmapPrintLine(bitmap, PrintLine.CENTER));
             }
             printerManager.addBlankView(4);
-
             printerManager.beginPrint(new POIPrinterManager.IPrinterListener() {
-                @Override
-                public void onStart() {
-                    // The React-side lock remains held until onFinish/onError.
-                }
-
-                @Override
-                public void onFinish() {
+                @Override public void onStart() { }
+                @Override public void onFinish() {
                     runOnUiThread(() -> finishPrint(true, "چاپ رسید پایان یافت."));
                 }
-
-                @Override
-                public void onError(int code, String message) {
+                @Override public void onError(int code, String message) {
                     runOnUiThread(() -> finishPrint(false, "خطای چاپگر: " + code + " - " + message));
                 }
             });
