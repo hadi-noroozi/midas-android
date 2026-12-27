@@ -309,6 +309,9 @@ public class MainActivity extends Activity {
     private void drawAndQueueReceipt(int cssWidth, int cssHeight, int viewWidthPx, int viewHeightPx) {
         if (!printing || receiptWebView == null) return;
         try {
+            // Read density in this method's scope for diagnostics; the value in
+            // captureReceiptAndPrint() is local to that method and is not visible here.
+            final float density = getResources().getDisplayMetrics().density;
             if (receiptWebView.getWidth() != viewWidthPx || receiptWebView.getHeight() != viewHeightPx) {
                 throw new IllegalStateException("WebView هنوز به اندازه نهایی نرسیده است: "
                         + receiptWebView.getWidth() + "×" + receiptWebView.getHeight());
