@@ -141,8 +141,8 @@ function buildReceiptHtml(tx, user) {
       border-radius: 0 !important;
       box-shadow: none !important;
       color: #000 !important;
-      font-size: 9px !important;
-      
+      font-size: 12px !important;
+      line-height: 1.35 !important;
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
@@ -153,7 +153,7 @@ function buildReceiptHtml(tx, user) {
       gap: 0px !important;
       width: 100% !important;
       color: #000 !important;
-      line-height: 1 !important;
+      line-height: 1.35 !important;
     }
     #receipt .receipt-line > * { min-width: 0 !important; }
     #receipt .receipt-amount {
@@ -161,15 +161,20 @@ function buildReceiptHtml(tx, user) {
       justify-content: center !important;
       align-items: center !important;
       padding: 2px 0 !important;
-      font-size: 11px !important;
+      font-size: 14px !important;
+      line-height: 1.4 !important;
       font-weight: 900 !important;
       color: #fff !important;
+      background: #111 !important;
+      padding: 4px 3px !important;
     }
     #receipt .receipt-foot {
       padding: 0 0 !important;
       text-align: center !important;
       color: #000 !important;
       font-weight: 700 !important;
+      font-size: 11px !important;
+      line-height: 1.4 !important;
     }
     #receipt img {
       display: block !important;
@@ -204,8 +209,8 @@ function buildReceiptHtml(tx, user) {
       <b dir="ltr">${escapeHtml(card)}</b>
     </div>
     <div class="receipt-line items-center">
-      <span class="text-[8px]">کد کارتخوان/مرجع:</span>
-      <b dir="ltr" class="text-[8px]">${escapeHtml(reference)}/${escapeHtml(merchant)}</b>
+      <span class="text-[10px]">کد کارتخوان/مرجع:</span>
+      <b dir="ltr" class="text-[10px]">${escapeHtml(reference)}/${escapeHtml(merchant)}</b>
     </div>
     <div class="receipt-amount flex justify-center font-extrabold">
       <span class="mx-1">مبلغ:</span>

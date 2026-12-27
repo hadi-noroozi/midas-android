@@ -36,7 +36,7 @@ import java.util.List;
 
 /**
  * Midas Sarmaye WebView host + KOZEN P3 receipt printer.
- * Receipt HTML is rendered in a second, off-screen WebView and rasterized to
+ * Receipt HTML is rendered in a dedicated WebView and rasterized to
  * 384-dot-wide bitmap strips. The strips are sent to the documented KOZEN
  * BitmapPrintLine API.
  */
@@ -314,6 +314,9 @@ public class MainActivity extends Activity {
                         + receiptWebView.getWidth() + "×" + receiptWebView.getHeight());
             }
 
+            Log.i("MidasReceipt", "HTML=" + cssWidth + "x" + cssHeight
+                    + " density=" + density + " view=" + viewWidthPx + "x" + viewHeightPx
+                    + " bitmapWidth=" + PRINTER_WIDTH_DOTS);
             int targetHeight = Math.max(1, (int) Math.ceil(cssHeight * (PRINTER_WIDTH_DOTS / (double) cssWidth)));
             if (targetHeight > 24000) throw new IllegalStateException("طول رسید بیش از ظرفیت امن چاپ است.");
             float scale = PRINTER_WIDTH_DOTS / (float) viewWidthPx;
@@ -345,6 +348,8 @@ public class MainActivity extends Activity {
                 }
             }
 
+            Log.i("MidasReceipt", "bitmapTarget=" + PRINTER_WIDTH_DOTS + "x" + targetHeight
+                    + " strips=" + queuedBitmaps.size() + " sampledDarkPixels=" + darkPixelCount);
             if (darkPixelCount < 8) {
                 throw new IllegalStateException("تصویر رسید تقریباً سفید است؛ برای جلوگیری از چاپ برگه خالی، چاپ لغو شد. اندازه HTML: "
                         + cssWidth + "×" + cssHeight + "، اندازه WebView: " + viewWidthPx + "×" + viewHeightPx);
