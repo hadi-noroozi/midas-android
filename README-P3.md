@@ -34,8 +34,8 @@ The workflow:
 ## چاپ رسید کامل HTML با تصویر (نسخه فعلی سورس)
 
 - صفحه تراکنش‌ها HTML کامل رسید موجود در `buildReceiptHtml` را به پل Native ارسال می‌کند؛ تبدیل رسید به خطوط متن حذف شده است.
-- Android یک WebView جداگانه برای رندر رسید ایجاد می‌کند؛ آن را در درخت نمایش متصل نگه می‌دارد تا رندر ناقص WebView رخ ندهد، سپس بعد از آماده‌شدن تصویرها/فونت‌ها و تثبیت اندازه صفحه، محتوای HTML را به Bitmap تبدیل می‌کند.
-- برای رول ۵۸ میلی‌متری، عرض خروجی فعلاً ۳۸۴ نقطه در نظر گرفته شده است (`PRINTER_WIDTH_DOTS` در `MainActivity.java`)؛ این مقدار عرض چاپِ قابل استفاده را هدف می‌گیرد، نه لزوماً تمام عرض فیزیکی رول. مقدار دقیق هد دستگاه هنوز از پروفایل سخت‌افزاری تأیید نشده است.
+- Android یک WebView جداگانه و خارج از محدوده نمایش ایجاد می‌کند، HTML را با فایل‌های محلی `android_asset` بارگذاری می‌کند و بعد از آماده‌شدن تصویرها/فونت‌ها، محتوای صفحه را به Bitmap تبدیل می‌کند.
+- برای سازگاری با چاپگر حرارتی ۵۸ میلی‌متری، عرض هدف فعلاً ۳۸۴ نقطه تنظیم شده است (`PRINTER_WIDTH_DOTS` در `MainActivity.java`). اگر مشخصات واقعی هد چاپگر دستگاه متفاوت باشد، این مقدار باید اصلاح شود.
 - تصویر به قطعه‌های ۱۰۰۰ پیکسلی تقسیم و با `BitmapPrintLine(Bitmap, PrintLine.CENTER)` به صف چاپ Kozen اضافه می‌شود. API این کلاس و متد `addPrintLine` در مستندات کتابخانه Kozen آمده است.
 - این تغییر هنوز روی دستگاه واقعی P3 آزمایش نشده است. Build موفق نیز به‌تنهایی اثبات چاپ صحیح، وضوح مناسب، نبود برش یا صحت بارگذاری فونت‌ها و لوگوها نیست. پس از نصب باید یک رسید کوتاه و یک رسید بلند تست شود.
 
@@ -47,14 +47,3 @@ The workflow:
 ## WebView asset loading fix (December 2026)
 
 The React production bundle is built with Vite `base: '/'`. Android serves the APK assets through AndroidX `WebViewAssetLoader` at `https://appassets.androidplatform.net/`, rather than `file:///android_asset/`. This avoids the local-file origin restrictions that can prevent ES-module scripts and stylesheets from loading in Android WebView. The app entry page is `index.html`, with `/assets/...` and `/images/...` resources resolved from the APK assets root. The receipt WebView uses the same asset-loader origin so its relative logo paths resolve too.
-
-
-### بهبود خوانایی رسید
-
-- اندازه متن اصلی رسید از ۹ به ۱۲ پیکسل CSS افزایش یافته و فاصله خطوط متناسب‌تر شده است.
-- کد کارتخوان/مرجع از ۸ به ۱۰ پیکسل افزایش یافته است.
-- مبلغ با متن سفید روی زمینه مشکی چاپ می‌شود تا به دلیل نداشتن پس‌زمینه، محو یا نامرئی نشود.
-- WebView پس از آماده‌شدن فونت‌ها و لوگوها، دو فریم و یک مکث کوتاه برای تثبیت اندازه صبر می‌کند؛ سپس Bitmap ساخته می‌شود.
-- لاگ ابعاد HTML، چگالی نمایشگر، اندازه WebView و Bitmap برای عیب‌یابی چاپ اضافه شده است.
-
-این نسخه سورس اصلاح‌شده برای تست روی دستگاه است؛ APK در این محیط ساخته یا روی P3 آزمایش نشده است. عرض ۳۸۴ نقطه نیز مقدار هدف فعلی است و با یک چاپ تستی باید از نبود حاشیه غیرعادی/برش تأیید شود.
